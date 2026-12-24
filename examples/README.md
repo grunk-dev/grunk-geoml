@@ -108,12 +108,13 @@ the whole point of `grunk-geoml` existing alongside `grunk-occt` (`Handle(X)` va
   AD-portable counterpart exposed to Lua - a real, separate gap in grunk-occt's
   own `src/vector_extras.hpp`, not something papered over here.
 - `run_example.py` - a small, self-contained example script using grunk's Python
-  bindings, adapted from `grunk-occt`'s own script of the same name - loads *both*
-  `occt_plugin` and `geoml_plugin` (unlike grunk-occt's own single-plugin version),
-  reads each recipe, and checks its `ok` output (`occt.export_brep`'s own return
-  value). Takes an optional third argument, `adolc_plugin.so`, to additionally
-  enable `ad_translate.grr.yml`'s own derivative check (same
-  `has_ad`/finite-difference pattern as `grunk-occt`'s own script).
+  bindings, adapted from `grunk-occt`'s own script of the same name - enables
+  plugin autoload, so reading each recipe loads *both* `occt` and `geoml` (named in
+  its `uses:` block) by name from the manifests on `GRUNK_PLUGIN_PATH`, then checks
+  its `ok` output (`occt.export_brep`'s own return value). With the AD-enabled
+  plugins (whose manifests depend on `adolc`) it additionally runs
+  `ad_translate.grr.yml`'s own derivative check (same `has_ad`/finite-difference
+  pattern as `grunk-occt`'s own script).
 - `geoml_smoke.grr.yml` - **not** one of the examples above; a minimal fixture
   created for `tests/test_recipe.cpp`, not meant to demonstrate anything on its own.
 
@@ -136,10 +137,21 @@ this README used to document is gone.
 ## Running the examples
 
 ```
-cd ../grunk-occt && pixi run build   # occt_plugin.so - not built by this repo
-cd ../grunk-geoml && pixi run build  # geoml_plugin.so
-pixi run run_examples                # or: python examples/run_example.py build/libgeoml_plugin.so ../grunk-occt/build/libocct_plugin.so
+cd ../grunk-occt && pixi run build   # occt plugin - not built by this repo
+cd ../grunk-geoml && pixi run run_examples
 ```
+
+or by hand, after `pixi run build`:
+
+```
+GRUNK_PLUGIN_PATH=build/grunk-plugins:../grunk-occt/build/grunk-plugins python examples/run_example.py
+```
+
+(`;` instead of `:` on Windows.) For the AD variant, build grunk-occt with `-e ad`
+and run `pixi run -e ad run_examples` here: it takes occt and adolc from
+`../grunk-occt/build-ad/grunk-plugins` and only geoml from this repo's
+`build-ad/geoml-plugin` (this repo's AD build also builds its own `adolc`, for its
+tests, and grunk refuses a plugin name two manifests on the path provide).
 
 Requires grunk's own Python bindings, same as grunk-occt's own examples - see that
 repo's `examples/README.md` for how to get them if `import grunk` fails.

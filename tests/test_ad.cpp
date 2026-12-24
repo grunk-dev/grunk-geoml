@@ -15,7 +15,8 @@
 // function) accepts them by reference without needing them registered anywhere, and
 // its own gp_Pnt result is pulled back out into C++ the same way - no Lua-side
 // gp_Pnt method (`:X()` etc.) is ever called, since nothing in this process
-// registers them. This also means no adolc_plugin.so needs loading either: the
+// registers them. adolc_plugin is loaded (geoml.yml depends on it under this
+// build, see ../CMakeLists.txt), but this test doesn't use its Lua binding: the
 // AD-tracked coordinate is seeded directly via adtl::adouble's own C++ API
 // (Standard_Real == Standard_Adouble : public adtl::adouble under this build, see
 // ../.deps/adocct/include/opencascade/Standard_Adouble.hxx), not via Lua's
@@ -47,7 +48,11 @@ protected:
     static void SetUpTestSuite()
     {
         state_ = new grunk::state();
-        grunk::plugin::load_native(*state_, GEOML_PLUGIN_SO_PATH);
+#if defined(GRUNK_GEOML_WITH_ADOLC)
+        // The AD build's geoml.yml depends on adolc (see ../CMakeLists.txt).
+        grunk::plugin::load_manifest(*state_, ADOLC_PLUGIN_MANIFEST);
+#endif
+        grunk::plugin::load_manifest(*state_, GEOML_PLUGIN_MANIFEST);
     }
 
     static void TearDownTestSuite()

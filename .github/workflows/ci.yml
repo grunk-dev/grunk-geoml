@@ -7,7 +7,7 @@
 # building ADOL-C/adOCCT/geoml's AD variant from source on macOS/Windows was never
 # attempted.
 #
-# `run_examples` needs grunk-occt's own libocct_plugin.so (examples/run_example.py's
+# `run_examples` needs grunk-occt's own occt plugin (examples/run_example.py's
 # own top comment - every recipe here genuinely mixes occt.*/geoml.* calls), which
 # this repo never builds itself. Each job below `git clone`s grunk-occt's own
 # `main` at its current HEAD into `../grunk-occt` (a real sibling checkout, same
@@ -123,7 +123,7 @@ jobs:
 
       # install_grunk.cmake is copied verbatim between this repo and grunk-occt,
       # pinned to the same GRUNK_REV, and idempotent (skips if its install
-      # prefix already has grunkConfig.cmake) - so pointing grunk-occt's own
+      # prefix's grunk_rev.txt stamp names that GRUNK_REV) - so pointing grunk-occt's own
       # .deps/grunk at the copy this job already built above makes its own
       # install_grunk step below a no-op skip instead of a second clone+build.
       - name: Reuse grunk for the grunk-occt sibling build

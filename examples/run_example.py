@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: MPL-2.0
 
 """Minimal example script (see README.md), adapted from grunk-occt's own
-examples/run_example.py: loads occt_plugin AND geoml_plugin into one grunk::state
+examples/run_example.py: has occt AND geoml loaded into one grunk::state
 (unlike grunk-occt's own single-plugin script - every recipe here genuinely mixes
 occt.*/geoml.* calls, the whole point of this plugin existing alongside grunk-occt),
 reads each recipe under examples/, and reads back its "ok" output
@@ -15,19 +15,22 @@ script.
 Uses grunk's Python bindings (`pip install grunk`, or `pixi run install_python` from
 the grunk repo) rather than C++, since most grunk users script recipes from Python.
 
-occt_plugin.so is NOT built by this repo - it's grunk-occt's own build output (a
-sibling repo in this workspace, see the workspace root CLAUDE.md). Build it there
-first (`cd ../grunk-occt && pixi run build`) if you don't already have it.
+grunk loads the plugins each recipe's uses: block names by name
+(grunk.plugin.enable_autoload), from the manifests on GRUNK_PLUGIN_PATH (then the
+environment grunk is installed in). The occt plugin is NOT built by this repo - it's
+grunk-occt's own build output (a sibling repo in this workspace, see the workspace
+root CLAUDE.md). Build it there first (`cd ../grunk-occt && pixi run build`) if you
+don't already have it; `pixi run run_examples` puts both repos' manifest directories
+on GRUNK_PLUGIN_PATH.
 
-An optional third argument, adolc_plugin.so (grunk-adolc's own build output, a
-sibling of occt_plugin.so under grunk-occt's own build-ad/_deps/grunk-adolc-build/
-- same convention as grunk-occt's own run_example.py), enables the AD derivative
-check in ad_translate.grr.yml (see that recipe's own top comment) - without it,
-that recipe still runs (every recipe here is meant to work against stock plugins
-too) but only its primal values are checked.
+With the AD-enabled plugins (`pixi run -e ad run_examples`), whose manifests depend
+on grunk-adolc's `adolc` plugin, the AD derivative check in ad_translate.grr.yml
+runs too (see that recipe's own top comment) - otherwise that recipe still runs
+(every recipe here is meant to work against stock plugins too) but only its primal
+values are checked.
 
 Usage:
-    python run_example.py /path/to/libgeoml_plugin.so /path/to/libocct_plugin.so [/path/to/libadolc_plugin.so]
+    GRUNK_PLUGIN_PATH=/path/to/build/grunk-plugins:/path/to/grunk-occt/build/grunk-plugins python run_example.py
 """
 
 import sys
@@ -62,7 +65,7 @@ def run_ad_translate(state: "grunk.state", has_ad: bool) -> None:
     print(f"  moved point: ({mx0:.6f}, {my0:.6f}, {mz0:.6f})")
 
     if not has_ad:
-        print("  (no libadolc_plugin.so given - skipping derivative check)")
+        print("  (stock plugins, no adolc - skipping derivative check)")
         return
 
     dx = recipe.get_output("moved_x_deriv").value().as_float()
@@ -90,36 +93,31 @@ def run_ad_translate(state: "grunk.state", has_ad: bool) -> None:
 
 
 def main() -> None:
-    if len(sys.argv) not in (3, 4):
-        sys.exit(
-            f"usage: {sys.argv[0]} /path/to/libgeoml_plugin.so /path/to/libocct_plugin.so "
-            "[/path/to/libadolc_plugin.so]"
-        )
-    geoml_plugin_path = sys.argv[1]
-    occt_plugin_path = sys.argv[2]
-    adolc_plugin_path = sys.argv[3] if len(sys.argv) == 4 else None
+    if len(sys.argv) != 1:
+        sys.exit(f"usage: GRUNK_PLUGIN_PATH=<geoml and grunk-occt grunk-plugins dirs> {sys.argv[0]}")
 
-    if not Path(occt_plugin_path).exists():
+    try:
+        geoml_manifest = grunk.plugin.find("geoml")
+        grunk.plugin.find("occt")
+    except RuntimeError as error:
         sys.exit(
-            f"{occt_plugin_path} does not exist - occt_plugin.so is grunk-occt's own "
-            "build output, not built by this repo. Build it first: "
-            "cd ../grunk-occt && pixi run build"
+            f"{error}\nThe occt plugin is grunk-occt's own build output, not built by this "
+            "repo. Build it first (cd ../grunk-occt && pixi run build) and put its "
+            "build/grunk-plugins directory on GRUNK_PLUGIN_PATH."
         )
+    # The AD-enabled geoml plugin depends on adolc (see ../CMakeLists.txt).
+    has_ad = "adolc" in geoml_manifest.depends
 
     state = grunk.state()
-    # Load order doesn't matter between any of these (same reasoning as
-    # grunk-occt's own AD-plugin-loading comment) - only that all needed plugins
-    # are loaded before any recipe using them is read.
-    if adolc_plugin_path is not None:
-        grunk.plugin.load_native(state, adolc_plugin_path)
-    grunk.plugin.load_native(state, occt_plugin_path)
-    grunk.plugin.load_native(state, geoml_plugin_path)
+    # Load the plugins named in each recipe's uses: block when the recipe is read,
+    # together with what they depend on (occt/geoml [-> adolc]).
+    grunk.plugin.enable_autoload(state)
 
     run_recipe(state, EXAMPLES_DIR / "load_carrier.grr.yml")
     run_recipe(state, EXAMPLES_DIR / "wing_loft.grr.yml")
     run_recipe(state, EXAMPLES_DIR / "airplane_seats.grr.yml")
     run_recipe(state, EXAMPLES_DIR / "gasturbine_cavity_update.grr.yml")
-    if adolc_plugin_path is None:
+    if not has_ad:
         run_recipe(state, EXAMPLES_DIR / "wing_fuselage_configuration.grr.yml")
     else:
         # geoml.nurbs_curve's own std::vector<Standard_Real> weights/knots
@@ -136,7 +134,7 @@ def main() -> None:
         # of the AD verification track (ad_translate.grr.yml), so it is simply
         # skipped under AD rather than faked.
         print("Skipping wing_fuselage_configuration.grr.yml under AD (occt.real_vec has no AD-portable counterpart)")
-    run_ad_translate(state, has_ad=adolc_plugin_path is not None)
+    run_ad_translate(state, has_ad=has_ad)
 
 
 if __name__ == "__main__":

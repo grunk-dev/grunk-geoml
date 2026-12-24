@@ -26,7 +26,11 @@ protected:
     static void SetUpTestSuite()
     {
         state_ = new grunk::state();
-        grunk::plugin::load_native(*state_, GEOML_PLUGIN_SO_PATH);
+#if defined(GRUNK_GEOML_WITH_ADOLC)
+        // The AD build's geoml.yml depends on adolc (see ../CMakeLists.txt).
+        grunk::plugin::load_manifest(*state_, ADOLC_PLUGIN_MANIFEST);
+#endif
+        grunk::plugin::load_manifest(*state_, GEOML_PLUGIN_MANIFEST);
     }
 
     static void TearDownTestSuite()

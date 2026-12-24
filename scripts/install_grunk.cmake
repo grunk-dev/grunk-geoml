@@ -115,6 +115,10 @@
 # macOS-only occt.Geom_Curve.as_vec failure. Runtime header change: requires
 # a rebuild, not just a regenerate. grunk-occt's own pin bumped to the same
 # commit.
+# Bumped 2026-12-24 to v0.6.1, grunk-occt's current pin (plugin manifests,
+# loading by name, ABI fingerprint; 0.6.1 fixes modify_type under `uses:`
+# autoload, grunk-dev/grunk#326). Must equal pixi.toml's grunk pins: grunk refuses
+# a plugin whose ABI fingerprint differs from its own.
 #
 # Optional -D GRUNK_INSTALL_NAME=<name>: an alternate install-directory name under
 # .deps/ (e.g. "grunk-ad" for [feature.ad.tasks]'s own invocation) - defaults to
@@ -125,15 +129,27 @@ cmake_minimum_required(VERSION 3.15)
 if(NOT DEFINED GRUNK_INSTALL_NAME)
     set(GRUNK_INSTALL_NAME "grunk")
 endif()
-set(GRUNK_REV "6b08b0e0dec3d66b56a2e7eaa415ebdd67b7a9dc")
+set(GRUNK_REV "2e244fdd087508e97ac059c70121b91a62d86958") # v0.6.1
 
 get_filename_component(PROJECT_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 set(GRUNK_PREFIX "${PROJECT_ROOT}/.deps/${GRUNK_INSTALL_NAME}")
 set(GRUNK_CHECKOUT "${PROJECT_ROOT}/build/_deps/${GRUNK_INSTALL_NAME}")
 
-if(EXISTS "${GRUNK_PREFIX}/lib/cmake/grunk/grunkConfig.cmake")
-    message(STATUS "grunk already installed at ${GRUNK_PREFIX} - skipping (delete this directory to force a rebuild).")
-    return()
+# The stamp records which GRUNK_REV the prefix was built from, so bumping the pin
+# rebuilds grunk instead of silently keeping an older install (same as
+# grunk-occt's copy of this script).
+set(GRUNK_STAMP "${GRUNK_PREFIX}/grunk_rev.txt")
+if(EXISTS "${GRUNK_STAMP}")
+    file(READ "${GRUNK_STAMP}" _installed_rev)
+    string(STRIP "${_installed_rev}" _installed_rev)
+    if(_installed_rev STREQUAL GRUNK_REV)
+        message(STATUS "grunk ${GRUNK_REV} already installed at ${GRUNK_PREFIX} - skipping (delete this directory to force a rebuild).")
+        return()
+    endif()
+endif()
+if(EXISTS "${GRUNK_PREFIX}")
+    message(STATUS "Removing ${GRUNK_PREFIX} (built from a different grunk revision)")
+    file(REMOVE_RECURSE "${GRUNK_PREFIX}")
 endif()
 
 function(run_or_die)
@@ -165,4 +181,5 @@ run_or_die(COMMAND "${CMAKE_COMMAND}" -G Ninja -S . -B build
 run_or_die(COMMAND "${CMAKE_COMMAND}" --build build --parallel WORKING_DIRECTORY "${GRUNK_CHECKOUT}")
 run_or_die(COMMAND "${CMAKE_COMMAND}" --install build WORKING_DIRECTORY "${GRUNK_CHECKOUT}")
 
+file(WRITE "${GRUNK_STAMP}" "${GRUNK_REV}\n")
 message(STATUS "grunk installed to ${GRUNK_PREFIX}")

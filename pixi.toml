@@ -39,10 +39,11 @@ gtest = "*"
 pytest = "*"
 
 [pypi-dependencies]
-# Same pin as grunk-occt's own [pypi-dependencies] - see its comment for the full
-# rationale (this is also the sole source of the `generate_code` task's runtime
-# needs, grunk.codegen's own libclang/pyyaml dependencies).
-grunk = { git = "https://github.com/grunk-dev/grunk.git", rev = "6b08b0e0dec3d66b56a2e7eaa415ebdd67b7a9dc" }
+# Same pin as grunk-occt's own [pypi-dependencies] (grunk v0.6.1) - see its comment
+# for the full rationale. Must equal scripts/install_grunk.cmake's GRUNK_REV. The
+# `codegen` extra brings grunk.codegen's libclang/PyYAML, the `generate_code` task's
+# runtime needs (since grunk 0.6 they no longer come by default).
+grunk = { git = "https://github.com/grunk-dev/grunk.git", rev = "2e244fdd087508e97ac059c70121b91a62d86958", extras = ["codegen"] }
 
 # Stock OCCT - only pulled in by the `default` environment (see [environments]),
 # same as grunk-occt's own identical section.
@@ -76,7 +77,7 @@ pkg-config = "*"
 # output directly, not assumed.
 freetype = "*"
 [feature.ad.pypi-dependencies]
-grunk = { git = "https://github.com/grunk-dev/grunk.git", rev = "6b08b0e0dec3d66b56a2e7eaa415ebdd67b7a9dc" }
+grunk = { git = "https://github.com/grunk-dev/grunk.git", rev = "2e244fdd087508e97ac059c70121b91a62d86958" }
 
 [feature.ad.activation.env]
 # .deps/grunk-ad - same reasoning as grunk-occt's own [feature.ad.activation.env]:
@@ -148,20 +149,19 @@ install = { cmd = "cmake --install build", depends-on = ["build"], description =
 depends-on = ["configure", "build", "test", "test_hooks", "run_examples"]
 description = "Configure, build, test, test_hooks, and run the examples."
 
-# Same platform-specific-filename pattern as grunk-occt's own run_examples tasks.
-# Every recipe under examples/ mixes occt.*/geoml.* calls (the whole point of this
-# plugin), so run_example.py takes *both* plugin paths - occt_plugin's own is NOT
-# built by this repo (see run_example.py's own top comment): ../grunk-occt/build is
-# this workspace's own sibling-repo default, overridable by calling
-# run_example.py directly with a different path if you built grunk-occt elsewhere.
+# run_example.py loads the plugins each recipe's uses: block names by name
+# (grunk.plugin.enable_autoload), from the manifests on GRUNK_PLUGIN_PATH: this
+# build's geoml.yml, and grunk-occt's occt.yml - occt is NOT built by this repo (see
+# run_example.py's own top comment); ../grunk-occt is this workspace's sibling-repo
+# default. Per platform only because GRUNK_PLUGIN_PATH's separator is ';' on Windows.
 [target.linux-64.tasks]
-run_examples = { cmd = "python examples/run_example.py build/libgeoml_plugin.so ../grunk-occt/build/libocct_plugin.so", depends-on = ["build"], description = "Run the example recipes under examples/ (requires grunk-occt already built as a sibling repo - see examples/README.md)." }
+run_examples = { cmd = "python examples/run_example.py", env = { GRUNK_PLUGIN_PATH = "$PIXI_PROJECT_ROOT/build/grunk-plugins:$PIXI_PROJECT_ROOT/../grunk-occt/build/grunk-plugins" }, depends-on = ["build"], description = "Run the example recipes under examples/ (requires grunk-occt already built as a sibling repo - see examples/README.md)." }
 
 [target.osx-64.tasks]
-run_examples = { cmd = "python examples/run_example.py build/libgeoml_plugin.dylib ../grunk-occt/build/libocct_plugin.dylib", depends-on = ["build"], description = "Run the example recipes under examples/ (requires grunk-occt already built as a sibling repo - see examples/README.md)." }
+run_examples = { cmd = "python examples/run_example.py", env = { GRUNK_PLUGIN_PATH = "$PIXI_PROJECT_ROOT/build/grunk-plugins:$PIXI_PROJECT_ROOT/../grunk-occt/build/grunk-plugins" }, depends-on = ["build"], description = "Run the example recipes under examples/ (requires grunk-occt already built as a sibling repo - see examples/README.md)." }
 
 [target.win-64.tasks]
-run_examples = { cmd = "python examples/run_example.py build/geoml_plugin.dll ../grunk-occt/build/occt_plugin.dll", depends-on = ["build"], description = "Run the example recipes under examples/ (requires grunk-occt already built as a sibling repo - see examples/README.md)." }
+run_examples = { cmd = "python examples/run_example.py", env = { GRUNK_PLUGIN_PATH = "$PIXI_PROJECT_ROOT/build/grunk-plugins;$PIXI_PROJECT_ROOT/../grunk-occt/build/grunk-plugins" }, depends-on = ["build"], description = "Run the example recipes under examples/ (requires grunk-occt already built as a sibling repo - see examples/README.md)." }
 
 # AD-enabled build/test tasks - same shape as grunk-occt's own [feature.ad.tasks].
 [feature.ad.tasks]
@@ -196,11 +196,11 @@ install = { cmd = "cmake --install build-ad", depends-on = ["build"], descriptio
 
 # occt_plugin/adolc_plugin are grunk-occt's own [feature.ad] build output (a
 # sibling repo - see examples/run_example.py's own top comment), not built by this
-# repo: `cd ../grunk-occt && pixi run -e ad build` first. Previously passed
-# libadolc_plugin.so as run_example.py's second (occt_plugin) argument by mistake,
-# which is why this task was never actually runnable - fixed now that
-# run_example.py takes a real, separate, optional third argument for it.
-run_examples = { cmd = "python examples/run_example.py build-ad/libgeoml_plugin.so ../grunk-occt/build-ad/libocct_plugin.so ../grunk-occt/build-ad/_deps/grunk-adolc-build/libadolc_plugin.so", depends-on = ["build"], description = "Run the example recipes under examples/, including the AD derivative check (requires grunk-occt already built with -e ad as a sibling repo)." }
+# repo: `cd ../grunk-occt && pixi run -e ad build` first. Only geoml.yml comes from
+# this build (build-ad/geoml-plugin, not build-ad/grunk-plugins, which holds this
+# build's own second adolc.yml - see CMakeLists.txt's geoml manifest): grunk refuses
+# a plugin name two manifests on GRUNK_PLUGIN_PATH provide.
+run_examples = { cmd = "python examples/run_example.py", env = { GRUNK_PLUGIN_PATH = "$PIXI_PROJECT_ROOT/build-ad/geoml-plugin:$PIXI_PROJECT_ROOT/../grunk-occt/build-ad/grunk-plugins" }, depends-on = ["build"], description = "Run the example recipes under examples/, including the AD derivative check (requires grunk-occt already built with -e ad as a sibling repo)." }
 
 [feature.ad.tasks.all]
 depends-on = ["configure", "build", "test", "run_examples"]
