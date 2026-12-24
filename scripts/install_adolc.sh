@@ -9,8 +9,8 @@
 # grunk-adolc's own) - a generic ADOL-C bootstrap, not specific to any one repo.
 # Idempotent: skips the whole build if that prefix already looks populated.
 #
-# Needs autoreconf/automake/libtool on PATH - not a pixi dependency of this repo,
-# since nothing else here needs autotools.
+# autoreconf/automake/libtool come from pixi.toml's `ad` feature (see the comment
+# there for why the system's own libtool may not work with the conda compilers).
 set -euo pipefail
 
 ROOT="${PIXI_PROJECT_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"

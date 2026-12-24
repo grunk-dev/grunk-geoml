@@ -1743,3 +1743,27 @@ passed), `pixi run -e default run_examples` (all 6 recipes passed, including
 double-widening guard), and `pixi install --locked` (no lock drift). Cross-
 platform CI confirmation is, again, still pending - the real test, same as
 both entries above.
+
+## Plugin manifests and loading by name (grunk 0.6, 2026-12-24)
+
+grunk 0.6 finds plugins by name through manifests (`share/grunk/plugins/<name>.yml`).
+`CMakeLists.txt` calls `grunk_add_plugin_manifest(geoml ...)`, which installs
+`geoml.yml` and writes a build-tree copy. The tests load that copy with
+`grunk::plugin::load_manifest`, and `examples/run_example.py` uses autoload: each
+recipe's `uses:` block names `occt` and `geoml`, and grunk loads them from the
+directories on `GRUNK_PLUGIN_PATH` (this build's and grunk-occt's, set by the
+`run_examples` tasks).
+
+- **No `depends: [occt]`.** geoml_plugin works without occt loaded (this repo's
+  tests never load it, and `geoml_smoke.grr.yml` names only geoml - see "Handle(X)
+  cross-plugin sharing" above). Recipes that call `occt.*` name occt themselves.
+- **The AD build declares `depends: [adolc]`**, like grunk-occt's: the dual-emitted
+  overloads only see AD values once adolc's `Standard_Real` registration is loaded.
+  So the AD test fixtures load this build's own `adolc.yml` first.
+- **Two `adolc.yml` in the AD examples.** This repo's AD build fetches and builds
+  grunk-adolc for its own tests, and grunk-occt's AD build does the same. With both
+  `build-ad/grunk-plugins` directories on `GRUNK_PLUGIN_PATH`, grunk refuses the
+  duplicate `adolc`. So under `GRUNK_GEOML_ENABLE_AD` geoml's build-tree manifest
+  goes to `build-ad/geoml-plugin`, and the AD `run_examples` task uses that plus
+  grunk-occt's `build-ad/grunk-plugins`. Installed packages don't have this
+  problem: there is one grunk-adolc package.

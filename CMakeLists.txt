@@ -80,8 +80,9 @@ endif()
 # --- grunk: a pre-built, pre-installed dependency, exactly like grunk-occt's own
 # find_package(grunk) (see its own CMakeLists.txt comment for the full "shared
 # libraries, not vendored" rationale) - resolved via CMAKE_PREFIX_PATH (pixi.toml's
-# own activation.env points this at .deps/grunk).
-find_package(grunk REQUIRED)
+# own activation.env points this at .deps/grunk). 0.6 is the first grunk with
+# plugin manifests (grunk_add_plugin_manifest below).
+find_package(grunk 0.6 REQUIRED)
 
 # --- OCCT: stock (conda-forge `occt` package) by default, or adOCCT instead when
 # GRUNK_GEOML_ENABLE_AD is ON - same find_package(OpenCASCADE) name either way,
@@ -115,13 +116,15 @@ if(GRUNK_GEOML_ENABLE_AD)
     # grunk-occt's own identical block, see its comment for the full rationale,
     # including why GRUNK_ADOLC_TESTS must be forced OFF and why no
     # EXCLUDE_FROM_ALL). Pinned to the same commit grunk-occt's own CMakeLists.txt
-    # currently pins, so both plugins load the exact same adolc_plugin build when
-    # used together.
+    # currently pins (32ebdff, grunk-adolc#8: grunk 0.6 plugin manifests), so both
+    # plugins load the exact same adolc_plugin build when used together. grunk-adolc
+    # writes adolc.yml into this build's own grunk-plugins/ directory - see the
+    # geoml manifest below for why geoml's own goes elsewhere under this option.
     include(FetchContent)
 
     FetchContent_Declare(grunk-adolc
         GIT_REPOSITORY https://github.com/grunk-dev/grunk-adolc.git
-        GIT_TAG 42038721e93f8d6024931df88a88f153acc69cfb
+        GIT_TAG 32ebdff6a7fe2cef1018109f6026a689bc083943
     )
 
     FetchContent_GetProperties(grunk-adolc)
@@ -286,6 +289,32 @@ if (EXISTS "${CMAKE_SOURCE_DIR}/generated/translation_units.txt" AND EXISTS "${C
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
     )
+
+    # grunk_add_plugin_manifest (shipped with grunk's CMake package) installs
+    # share/grunk/plugins/geoml.yml, through which grunk::plugin::load /
+    # grunk.plugin.load find the plugin by name, and writes a build-tree copy (put
+    # its directory on GRUNK_PLUGIN_PATH to use the plugin without installing it).
+    # The version is the plugin's own, from GRUNK_PLUGIN_INFO in
+    # src/geoml_plugin.cpp - keep the two in step.
+    #
+    # No `DEPENDS occt`: geoml_plugin works on its own (this repo's tests and
+    # examples/geoml_smoke.grr.yml never load occt), and every recipe that also
+    # calls occt.* names occt in its own uses: block anyway.
+    #
+    # The AD build depends on grunk-adolc's `adolc` plugin, like grunk-occt's AD
+    # build: without it every derivative silently reads 0. Its build-tree manifest
+    # goes to build-ad/geoml-plugin rather than build-ad/grunk-plugins, because the
+    # latter also holds this build's own adolc.yml (grunk-adolc's FetchContent copy
+    # above, for this repo's tests), and grunk-occt's build-ad/grunk-plugins, which
+    # run_examples also needs, holds another one: grunk refuses a plugin name that
+    # two manifests on GRUNK_PLUGIN_PATH provide. So the AD run_examples task uses
+    # grunk-occt's occt+adolc and only geoml.yml from here (see pixi.toml).
+    if(GRUNK_GEOML_ENABLE_AD)
+        grunk_add_plugin_manifest(geoml VERSION 0.1.0 TARGET geoml_plugin DEPENDS adolc
+            BUILD_DIR "${CMAKE_BINARY_DIR}/geoml-plugin")
+    else()
+        grunk_add_plugin_manifest(geoml VERSION 0.1.0 TARGET geoml_plugin)
+    endif()
 else()
     message(STATUS "generated/ and src/geoml_plugin.cpp not present yet - skipping geoml_plugin target (see DESIGN.md; this repository is scaffolding only so far).")
 endif()
@@ -332,14 +361,24 @@ if(GRUNK_GEOML_TESTS)
     target_link_libraries(runUnitTests PRIVATE grunk::plugin grunk::recipe GTest::gtest_main ${OpenCASCADE_LIBRARIES})
     target_include_directories(runUnitTests PRIVATE ${OpenCASCADE_INCLUDE_DIR} ${GEOML_INCLUDE_DIR})
     target_compile_definitions(runUnitTests PRIVATE
-        GEOML_PLUGIN_SO_PATH="$<TARGET_FILE:geoml_plugin>"
         EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples"
     )
+    # The tests load geoml_plugin through its build-tree manifest (see the geoml
+    # manifest above for why that lives in geoml-plugin/ under the AD option).
+    if(GRUNK_GEOML_ENABLE_AD)
+        target_compile_definitions(runUnitTests PRIVATE
+            GEOML_PLUGIN_MANIFEST="${CMAKE_BINARY_DIR}/geoml-plugin/geoml.yml")
+    else()
+        target_compile_definitions(runUnitTests PRIVATE
+            GEOML_PLUGIN_MANIFEST="${CMAKE_BINARY_DIR}/grunk-plugins/geoml.yml")
+    endif()
     if(GRUNK_GEOML_ENABLE_AD)
         target_link_libraries(runUnitTests PRIVATE PkgConfig::ADOLC)
+        # geoml.yml depends on adolc; the tests load this build's own adolc.yml
+        # explicitly first, so loading geoml needn't find adolc by name.
         target_compile_definitions(runUnitTests PRIVATE
             GRUNK_GEOML_WITH_ADOLC
-            ADTL_PLUGIN_SO_PATH="$<TARGET_FILE:adolc_plugin>"
+            ADOLC_PLUGIN_MANIFEST="${CMAKE_BINARY_DIR}/grunk-plugins/adolc.yml"
         )
         add_dependencies(runUnitTests adolc_plugin)
     endif()

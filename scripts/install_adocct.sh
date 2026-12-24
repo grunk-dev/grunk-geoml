@@ -26,15 +26,12 @@
 # geoml's own GEOML_USE_ADOLC_MODE default - see install_adgeoml.sh) and
 # 3RDPARTY_ADOLC_DIR are taken directly from grunk-occt's own working build.
 #
-# fontconfig dev headers (libfontconfig1-dev, installed via apt in ci.yml,
-# NOT via this repo's own pixi.toml) are the same story as X11: adOCCT's own
-# adm/cmake/occt_csf.cmake sets CSF_fontconfig to the bare literal
-# "fontconfig" (a plain linker name, no 3RDPARTY_*_DIR/CMAKE_PREFIX_PATH
-# detection, unlike freetype's proper find_package(Freetype)) - so it only
-# ever resolves via the compiler/linker's default *system* search paths. A
-# conda `fontconfig` package was tried first and confirmed NOT to work for
-# this reason (the CI failure was unchanged after adding it) before apt was
-# used instead.
+# X11 and fontconfig come from pixi.toml's `ad` feature (xorg-libx11,
+# xorg-xorgproto, fontconfig): adOCCT links both by plain name ("X11"/
+# "fontconfig", see its adm/cmake/occt_csf.cmake), with no 3RDPARTY_*_DIR/
+# CMAKE_PREFIX_PATH detection, so they only resolve via the compiler's own
+# default search paths. The conda-forge compilers search $CONDA_PREFIX by
+# default, so this works with them; a system compiler does not.
 #
 # BUILD_MODULE_Visualization/ApplicationFramework/Draw=OFF: none of this
 # plugin's own registration source (nor grunk-occt's) touches
@@ -47,12 +44,11 @@
 # down to only what DataExchange/ModelingAlgorithms/ModelingData/
 # FoundationClasses/DETools actually need.
 #
-# Stopgap, not a permanent fix: this module pruning (and the X11 apt
-# dependency in ci.yml) exists only because adOCCT is built from source in
-# CI. Once grunk-occt/adOCCT publish prebuilt binary packages,
-# build-and-test-ad should download those instead of running this script at
-# all, and this entire file (plus the X11 apt-get step in ci.yml) should be
-# deleted rather than kept in sync - see grunk-occt/DESIGN.md's "AD
+# Stopgap, not a permanent fix: this module pruning exists only because adOCCT
+# is built from source in CI. Once grunk-occt/adOCCT publish prebuilt binary
+# packages, build-and-test-ad should download those instead of running this
+# script at all, and this entire file should be deleted rather than kept in
+# sync - see grunk-occt/DESIGN.md's "AD
 # validation milestone" section.
 set -euo pipefail
 
