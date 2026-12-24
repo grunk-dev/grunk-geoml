@@ -37,6 +37,13 @@ libparametric = "*"
 python = ">=3.9"
 gtest = "*"
 pytest = "*"
+# conda-forge compilers, as in grunk-occt (its #10): CI links grunk-occt's build
+# against this repo's .deps/grunk (see .github/workflows/ci.yml), so both must be
+# built with the same toolchain. A system compiler links against the host's glibc,
+# which grunk-occt's conda sysroot cannot resolve ("undefined reference to
+# dlopen@GLIBC_2.34").
+c-compiler = ">=2.0.0,<3"
+cxx-compiler = ">=2.0.0,<3"
 
 [pypi-dependencies]
 # Same pin as grunk-occt's own [pypi-dependencies] (grunk v0.6.1) - see its comment
@@ -76,6 +83,24 @@ pkg-config = "*"
 # INCLUDE_DIR_ft2build/freetype2) - confirmed by reading the CMake configure
 # output directly, not assumed.
 freetype = "*"
+# adOCCT's TKService needs the X11 and fontconfig headers and libraries (see
+# scripts/install_adocct.sh). They have to come from conda-forge, not the system:
+# the conda compilers below link against their own glibc sysroot, and a system
+# library directory on the link line mixes in the host's incompatible glibc.
+# xorg-xorgproto has X11/X.h, which xorg-libx11's own Xlib.h includes.
+fontconfig = "*"
+xorg-libx11 = "*"
+xorg-xorgproto = "*"
+# For scripts/install_adolc.sh. libtool 2.4.7 (e.g. Ubuntu 24.04) misparses the
+# conda compilers' "-L <dir>" flags and then fails to link libadolc.so.
+autoconf = "*"
+automake = "*"
+libtool = ">=2.5.4"
+# Same toolchain as grunk-occt's `ad` environment, whose CI build reuses this
+# repo's .deps/adolc, .deps/adocct and .deps/grunk-ad (see the default
+# environment's comment above).
+c-compiler = ">=2.0.0,<3"
+cxx-compiler = ">=2.0.0,<3"
 [feature.ad.pypi-dependencies]
 grunk = { git = "https://github.com/grunk-dev/grunk.git", rev = "2e244fdd087508e97ac059c70121b91a62d86958" }
 
